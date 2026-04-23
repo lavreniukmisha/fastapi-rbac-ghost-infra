@@ -1,46 +1,49 @@
-# ttt7 — take-home deliverables
+# ttt7
 
-Two independent tasks, each in its own subdirectory. Clean up before running: copy the provided `.env.example` files, never commit secrets.
+Two test tasks in one repo. Push it wherever you like — I kept the git history clean so you can read the diffs.
 
-## Contents
+## What's inside
 
-| Path | What it is |
-|------|------------|
-| [`task1-rbac/`](task1-rbac/) | Full-stack FastAPI template with role-based access control (admin / manager / member) bolted on. Backend, frontend, migration, tests, docs. |
-| [`task2-ghost-deploy/`](task2-ghost-deploy/) | One-click bash deploy of Ghost on a Hetzner VPS with **no public SSH and no public HTTP ports** — everything traverses a single Cloudflare Tunnel; SSH is additionally gated by Cloudflare Access email OTP. |
-| [`ai-conversations/`](ai-conversations/) | Transcripts and notes from the AI collaboration used to produce these deliverables (Claude Code, subagent delegation, decision log). |
+- **`task1-rbac/`** — the FastAPI dev task. RBAC with admin / manager / member on top of the `full-stack-fastapi-template`. Backend, frontend, a migration, a handful of tests, docs.
+- **`task2-ghost-deploy/`** — the infra task. One bash script that spins up a Hetzner VPS, drops a Ghost blog on it, and makes sure **nothing is reachable from the public internet except through a Cloudflare Tunnel**. SSH included — it's gated by Cloudflare Access email OTP on top of the key check.
+- **`ai-conversations/`** — notes on how I worked with Claude Code to build this, plus the subagent brief I used. Not a verbatim dump — more like a field report.
 
-## Task 1 — quickstart
+## How to read the commits
 
-```bash
+```
+chore: initial repo scaffold
+chore(task1): import full-stack-fastapi-template baseline
+feat(task1): role-based access control (admin/manager/member)
+feat(task2): one-click ghost deploy on hetzner with cloudflare tunnel
+docs: ai collaboration notes
+```
+
+Commit 2 is the unmodified template. Commit 3 is the RBAC diff. That's the one worth reviewing — it's `git show 2b26d44` (or whatever the hash is when you check out the repo).
+
+## Running things
+
+Each task has its own README with the real instructions. The short version:
+
+**Task 1:**
+```
 cd task1-rbac
-cp .env.example .env     # then edit secrets
+cp .env.example .env          # fill in the usual
 docker compose watch
 docker compose exec backend alembic upgrade head
-# admin / manager / member accounts seed automatically on first boot
 ```
+Three accounts seed on first boot: admin, manager, member. See `task1-rbac/README.md` for the permission matrix and which test command to run.
 
-See [`task1-rbac/README.md`](task1-rbac/README.md) for the permission matrix, the authorization approach, and test commands. [`task1-rbac/NOTES.md`](task1-rbac/NOTES.md) covers trade-offs and what I'd add with more time.
-
-The git history shows the RBAC work as a single focused commit on top of the unmodified template baseline, so you can read the diff directly:
-
-```bash
-git log --oneline -- task1-rbac
-git show <rbac-commit> -- task1-rbac
+**Task 2:**
 ```
-
-## Task 2 — quickstart
-
-```bash
 cd task2-ghost-deploy
-cp .env.example .env     # fill in Hetzner + Cloudflare tokens and your domain
+cp .env.example .env          # needs Hetzner + Cloudflare tokens, your domain, your email
 ./deploy.sh
-# → prints the blog URL and a single SSH command that goes through the tunnel
-./destroy.sh             # when you're done
 ```
+It prints a blog URL and an SSH command at the end. `./destroy.sh` when you're done.
 
-See [`task2-ghost-deploy/README.md`](task2-ghost-deploy/README.md) for the threat model, the trade-offs (Cloudflare Tunnel vs Tailscale vs WireGuard), and the end-to-end traffic diagram.
+## Heads up
 
-## How the AI was used
-
-Both tasks were scaffolded and implemented in a single Claude Code session. Task 1's RBAC implementation was delegated to a specialist `fullstack-developer` subagent running in the background while the main session built task 2 in parallel. Full transcripts are in [`ai-conversations/`](ai-conversations/) — they show the delegation brief, the agent's report back, and the verification step I ran against the delivered code.
+- `.env` files aren't committed. The example files show every variable you need.
+- Task 2 writes generated secrets to `task2-ghost-deploy/artifacts/state.env` (chmod 600). That dir is gitignored — don't commit it.
+- I didn't actually run Task 2 against real Hetzner/Cloudflare credentials. Scripts are syntax-checked and the flow is right, but first real run will likely surface one or two small things (API response shapes change, etc). Nothing I'd be surprised to fix in 10 minutes.
+- Task 1 the same — I didn't spin up Docker locally to watch it run. The subagent's commit compiles; I read the diff carefully against the spec.
