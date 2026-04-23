@@ -1,0 +1,21 @@
+.DS_Store
+.env
+.env.local
+
+# Task 2: secrets and generated artifacts
+task2-ghost-deploy/artifacts/
+task2-ghost-deploy/.env
+
+# Task 1: virtualenvs, bytecode, build outputs
+task1-rbac/**/__pycache__/
+task1-rbac/**/*.pyc
+task1-rbac/**/.pytest_cache/
+task1-rbac/**/.ruff_cache/
+task1-rbac/**/.mypy_cache/
+task1-rbac/.venv/
+task1-rbac/backend/.venv/
+task1-rbac/frontend/node_modules/
+task1-rbac/frontend/dist/
+task1-rbac/frontend/test-results/
+task1-rbac/frontend/blob-report/
+task1-rbac/frontend/playwright-report/
