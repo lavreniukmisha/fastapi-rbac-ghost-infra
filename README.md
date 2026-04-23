@@ -1,27 +1,3 @@
-# ttt7
-
-Two take-home tasks in one repo.
-
-- `task1-rbac/` — FastAPI dev task. Role-based access control (admin / manager / member) added to the `full-stack-fastapi-template`.
-- `task2-ghost-deploy/` — infra task. One-click bash deploy of Ghost on a Hetzner VPS with no public ports; all traffic (blog + SSH) goes through a single Cloudflare Tunnel. SSH is additionally gated by Cloudflare Access email OTP.
-- `ai-conversations/` — chat logs with Claude Code during the work.
-
-## Git history
-
-The history is linear and readable:
-
-```
-chore: initial repo scaffold
-chore(task1): import full-stack-fastapi-template baseline
-feat(task1): role-based access control (admin/manager/member)
-feat(task2): one-click ghost deploy on hetzner with cloudflare tunnel
-docs: ai collaboration notes
-docs: rewrite notes in plain voice
-docs: rewrite ai-conversations as chat logs
-```
-
-The second commit is the unmodified upstream template. The third is the RBAC diff — that's the one to review for Task 1 (`git show <hash> -- task1-rbac`).
-
 ## Task 1 — RBAC on FastAPI template
 
 ```bash
