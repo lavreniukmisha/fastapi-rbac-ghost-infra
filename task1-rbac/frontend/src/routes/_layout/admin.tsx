@@ -8,6 +8,7 @@ import { columns, type UserTableData } from "@/components/Admin/columns"
 import { DataTable } from "@/components/Common/DataTable"
 import PendingUsers from "@/components/Pending/PendingUsers"
 import useAuth from "@/hooks/useAuth"
+import usePermissions from "@/hooks/usePermissions"
 
 function getUsersQueryOptions() {
   return {
@@ -20,10 +21,8 @@ export const Route = createFileRoute("/_layout/admin")({
   component: Admin,
   beforeLoad: async () => {
     const user = await UsersService.readUserMe()
-    if (!user.is_superuser) {
-      throw redirect({
-        to: "/",
-      })
+    if (user.role !== "admin" && user.role !== "manager") {
+      throw redirect({ to: "/forbidden" })
     }
   },
   head: () => ({
@@ -56,6 +55,8 @@ function UsersTable() {
 }
 
 function Admin() {
+  const { canManageUsers } = usePermissions()
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between">
@@ -65,7 +66,7 @@ function Admin() {
             Manage user accounts and permissions
           </p>
         </div>
-        <AddUser />
+        {canManageUsers && <AddUser />}
       </div>
       <UsersTable />
     </div>

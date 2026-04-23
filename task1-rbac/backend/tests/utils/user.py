@@ -3,7 +3,7 @@ from sqlmodel import Session
 
 from app import crud
 from app.core.config import settings
-from app.models import User, UserCreate, UserUpdate
+from app.models import User, UserCreate, UserRole, UserUpdate
 from tests.utils.utils import random_email, random_lower_string
 
 
@@ -46,4 +46,20 @@ def authentication_token_from_email(
             raise Exception("User id not set")
         user = crud.update_user(session=db, db_user=user, user_in=user_in_update)
 
+    return user_authentication_headers(client=client, email=email, password=password)
+
+
+def authentication_token_from_role(
+    *, client: TestClient, db: Session, role: UserRole
+) -> dict[str, str]:
+    """Return auth headers for a user with the given role, creating one if needed."""
+    email = f"test_{role.value}_{random_lower_string()}@example.com"
+    password = random_lower_string()
+    user_in = UserCreate(
+        email=email,
+        password=password,
+        is_superuser=(role == UserRole.admin),
+        role=role,
+    )
+    crud.create_user(session=db, user_create=user_in)
     return user_authentication_headers(client=client, email=email, password=password)

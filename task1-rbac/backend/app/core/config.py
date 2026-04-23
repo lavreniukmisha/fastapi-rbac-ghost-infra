@@ -93,6 +93,10 @@ class Settings(BaseSettings):
     EMAIL_TEST_USER: EmailStr = "test@example.com"
     FIRST_SUPERUSER: EmailStr
     FIRST_SUPERUSER_PASSWORD: str
+    FIRST_MANAGER: EmailStr = "manager@example.com"
+    FIRST_MANAGER_PASSWORD: str = "managerpassword"
+    FIRST_MEMBER: EmailStr = "member@example.com"
+    FIRST_MEMBER_PASSWORD: str = "memberpassword"
 
     def _check_default_secret(self, var_name: str, value: str | None) -> None:
         if value == "changethis":

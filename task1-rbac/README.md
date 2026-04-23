@@ -1,5 +1,69 @@
 # Full Stack FastAPI Template
 
+## Setup
+
+```bash
+docker compose watch
+```
+
+This starts the full stack (Postgres, backend, frontend) with hot-reload. See [development.md](development.md) for full details.
+
+After the stack is up, run Alembic migrations if needed:
+
+```bash
+docker compose exec backend alembic upgrade head
+```
+
+## Seeded Accounts
+
+Three accounts are seeded on first startup (dev only — override via `.env`):
+
+| Role    | Email                   | Default Password  |
+|---------|-------------------------|-------------------|
+| admin   | Set via `FIRST_SUPERUSER` | `FIRST_SUPERUSER_PASSWORD` |
+| manager | `manager@example.com`   | `managerpassword` |
+| member  | `member@example.com`    | `memberpassword`  |
+
+Override `FIRST_MANAGER`, `FIRST_MANAGER_PASSWORD`, `FIRST_MEMBER`, `FIRST_MEMBER_PASSWORD` in `.env` to change defaults. Remove these env vars in production.
+
+## Permission Matrix
+
+| Action | admin | manager | member |
+|--------|-------|---------|--------|
+| List users (`GET /users/`) | Yes | Yes | No |
+| Create user (`POST /users/`) | Yes | No | No |
+| Update any user (`PATCH /users/{id}`) | Yes | No | No |
+| Delete user (`DELETE /users/{id}`) | Yes | No | No |
+| View metrics (`GET /metrics/`) | Yes | Yes | No |
+| Read/update own profile (`/users/me`) | Yes | Yes | Yes |
+
+## Authorization Approach
+
+Roles are stored as a `userrole` enum column on the `user` table (`admin`, `manager`, `member`). The `role` field is the source of truth; `is_superuser` is kept for backward compatibility and is set to `true` when `role = admin`.
+
+Backend authorization lives in FastAPI dependencies defined in `backend/app/api/deps.py`. `require_roles(*allowed)` is a factory that returns a `Depends(...)` which checks `current_user.role in allowed` and raises HTTP 403 otherwise. `RequireAdmin` and `RequireManagerOrAdmin` are module-level constants applied directly as route `dependencies=[...]`. This approach keeps authorization explicit per-route and easy to grep — there is no middleware layer where authorization could be silently skipped.
+
+On the frontend, the `role` field is included in `UserPublic` and returned by `/users/me`. The `usePermissions` hook in `frontend/src/hooks/usePermissions.ts` derives boolean helpers (`isAdmin`, `canManageUsers`, `canViewMetrics`, etc.) from the current user's role. Route guards in `beforeLoad` redirect to `/forbidden` for unauthorized access. UI elements (AddUser button, UserActionsMenu) are hidden for roles that lack the corresponding permission.
+
+## How to Run Tests
+
+```bash
+# From repo root
+bash scripts/test.sh
+
+# Or targeted
+cd backend && uv run pytest -k rbac
+cd backend && uv run pytest tests/api/routes/test_metrics.py
+```
+
+## Migration Note
+
+`alembic upgrade head` adds a `role` column and backfills existing rows: `is_superuser=true` becomes `admin`, all others become `member`. The `is_superuser` column is preserved and kept in sync.
+
+---
+
+
+
 <a href="https://github.com/fastapi/full-stack-fastapi-template/actions?query=workflow%3A%22Test+Docker+Compose%22" target="_blank"><img src="https://github.com/fastapi/full-stack-fastapi-template/workflows/Test%20Docker%20Compose/badge.svg" alt="Test Docker Compose"></a>
 <a href="https://github.com/fastapi/full-stack-fastapi-template/actions?query=workflow%3A%22Test+Backend%22" target="_blank"><img src="https://github.com/fastapi/full-stack-fastapi-template/workflows/Test%20Backend/badge.svg" alt="Test Backend"></a>
 <a href="https://coverage-badge.samuelcolvin.workers.dev/redirect/fastapi/full-stack-fastapi-template" target="_blank"><img src="https://coverage-badge.samuelcolvin.workers.dev/fastapi/full-stack-fastapi-template.svg" alt="Coverage"></a>
