@@ -1,19 +1,19 @@
-me: делаю деплой скрипт для ghost на hetzner. хочу чтобы всё через cloudflare tunnel шло, никакого публичного ssh. какая минимальная последовательность api вызовов чтобы создать тоннель и его настроить?
+me: writing a deploy script for ghost on hetzner. want everything to go through a cloudflare tunnel, no public ssh. what's the minimum sequence of api calls to create a tunnel and wire it up?
 
-claude: четыре шага:
+claude: four steps:
 
-1. POST /accounts/{id}/cfd_tunnel с { name, tunnel_secret, config_src: "cloudflare" } — вернёт id тоннеля
-2. GET /accounts/{id}/cfd_tunnel/{id}/token — токен который подсунешь в cloudflared daemon
-3. PUT /accounts/{id}/cfd_tunnel/{id}/configurations — массив ingress
-4. POST /zones/{zone_id}/dns_records — CNAME на {tunnel_id}.cfargotunnel.com, proxied=true
+1. POST /accounts/{id}/cfd_tunnel with { name, tunnel_secret, config_src: "cloudflare" } — returns the tunnel id
+2. GET /accounts/{id}/cfd_tunnel/{id}/token — returns the token you pass to the cloudflared daemon
+3. PUT /accounts/{id}/cfd_tunnel/{id}/configurations — your ingress array
+4. POST /zones/{zone_id}/dns_records — CNAME pointing at {tunnel_id}.cfargotunnel.com, proxied=true
 
-config_src: "cloudflare" значит что ingress управляется через api, не через локальный config.yml. для скрипта это и надо.
+config_src: "cloudflare" means ingress is managed via the api instead of a local config.yml. that's what you want for a script.
 
 ---
 
-me: а формат ingress какой?
+me: what's the ingress format?
 
-claude: массив под config.ingress:
+claude: array under config.ingress:
 
 [
   { "hostname": "blog.example.com", "service": "http://localhost:2368" },
@@ -21,13 +21,13 @@ claude: массив под config.ingress:
   { "service": "http_status:404" }
 ]
 
-последний без hostname — это catch-all, обязателен, иначе api ругнётся.
+the last entry with no hostname is the catch-all and it's required — the api rejects the config otherwise.
 
 ---
 
-me: ssh хочу ещё прикрыть email otp поверх ключа. как через access api сделать?
+me: i want ssh to be gated by email otp on top of the key check. how does that look against the access api?
 
-claude: создать self-hosted access app на ssh хостнейм, потом к нему политику с include по твоему email.
+claude: create a self-hosted access app on the ssh hostname, then attach a policy with an email include.
 
 POST /accounts/{id}/access/apps
 {
@@ -37,7 +37,7 @@ POST /accounts/{id}/access/apps
   "session_duration": "24h"
 }
 
-дальше POST /accounts/{id}/access/apps/{app_id}/policies
+then POST /accounts/{id}/access/apps/{app_id}/policies
 {
   "name": "admin-email",
   "decision": "allow",
@@ -45,54 +45,54 @@ POST /accounts/{id}/access/apps
   "include": [{ "email": { "email": "you@example.com" } }]
 }
 
-на клиенте `cloudflared access ssh --hostname ssh.example.com` как ProxyCommand. при первом коннекте откроется браузер чтобы получить otp.
+on the client side use `cloudflared access ssh --hostname ssh.example.com` as a ProxyCommand. first connection opens a browser for the otp.
 
 ---
 
-me: ок. теперь docker. если cloudflared в compose будет с network_mode: host, смогу я в ingress service писать http://ghost:2368 по имени контейнера?
+me: ok. on the docker side — if cloudflared runs in compose with network_mode: host, can i still reference the ghost service by container name in the ingress?
 
-claude: нет. host network кладёт контейнер в netns хоста, compose-овый dns туда не достаёт.
+claude: no. host networking puts the container in the host's net namespace, so compose's internal dns doesn't reach it.
 
-варианта два:
-а) оставить cloudflared на compose bridge, и как-то дотянуться до sshd на хосте (сложнее — или пробрасывать sshd в контейнер или ставить сайдкар)
-б) cloudflared на host network, а ghost публиковать на 127.0.0.1:2368. тогда всё адресуется через localhost.
+two options:
+a) keep cloudflared on the compose bridge and find a way to reach sshd on the host (harder — you'd need to expose sshd into a container or run a sidecar)
+b) put cloudflared on host network and publish ghost on 127.0.0.1:2368 on the host. then everything is addressable via localhost.
 
-(б) чище. sshd и так на localhost:22 сидит, ingress единообразный.
+(b) is cleaner. sshd already listens on localhost:22, ingress ends up uniform.
 
 ---
 
-me: делаю б. что там со scope токена, какие конкретно пермишены нужны?
+me: going with b. what token scopes does the cloudflare api token need exactly?
 
-claude: account-scoped token:
+claude: account-scoped token with:
 
 - Cloudflare Tunnel: Edit (account)
 - Access: Apps and Policies: Edit (account)
 - DNS: Edit (zone)
 - Zone: Read (zone)
 
-плюс если zero trust команда ещё не инициализирована — нужно один раз зайти на one.dash.cloudflare.com под этим аккаунтом, иначе access эндпоинты будут 400-ить. бесплатный план подходит.
+also your zero trust team needs to be initialized for the account — if you've never opened one.dash.cloudflare.com under it, the access endpoints will 400. free plan is enough.
 
 ---
 
-me: хетзнеровский firewall — как сделать полностью deny-all-inbound политику через hcloud cli?
+me: hetzner firewall — how do i make a fully deny-all-inbound policy via the hcloud cli?
 
-claude: создать и залить пустой массив правил:
+claude: create it and then replace-rules with an empty array:
 
 hcloud firewall create --name mything
 hcloud firewall replace-rules mything --rules-file <(echo '[]')
 
-у хетзнера дефолт и так "нет inbound правил — значит закрыто". но replace-rules с [] идемпотентен, и если кто-то потом в дашборде правило добавит — прогон скрипта снова затрёт.
+hetzner's default is already "no rules means closed". but replace-rules with [] is idempotent — if someone later adds a rule in the dashboard, the next script run wipes it.
 
 ---
 
-me: спасибо. последнее — cloud-init. хочу чтобы compose файл читал env из отдельного .env файла, оба через write_files прописываются. это сработает?
+me: last one. cloud-init — i want the compose file to read env from a separate .env, both written via write_files. will that work?
 
-claude: да. пишешь оба файла через write_files с permissions 0600 для .env и 0644 для compose.yml. в runcmd потом:
+claude: yes. write both via write_files with permissions 0600 on the .env and 0644 on compose.yml. then in runcmd:
 
 cd /opt/ghost && docker compose --env-file .env up -d
 
-докер подставит переменные в ${...} внутри compose.yml во время парсинга. единственное — в compose.yml не используй переменные для имён сервисов или ключей, только для значений.
+docker substitutes ${...} values in compose.yml at parse time. only caveat: don't use variables for service names or top-level keys, only for values.
 
 ---
 
-me: ага, у меня как раз так. пошёл писать.
+me: that's how i have it. going to write it up, thanks.
