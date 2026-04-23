@@ -1,0 +1,91 @@
+#cloud-config
+# Ghost + MySQL + cloudflared stack. No public ports — traffic reaches the box
+# only through the cloudflared outbound tunnel.
+
+package_update: true
+package_upgrade: false
+
+packages:
+  - ca-certificates
+  - curl
+  - gnupg
+  - ufw
+
+users:
+  - name: root
+    ssh_authorized_keys:
+      - __SSH_PUBKEY__
+
+write_files:
+  - path: /opt/ghost/.env
+    permissions: "0600"
+    content: |
+      BLOG_URL=__BLOG_URL__
+      MYSQL_ROOT_PASSWORD=__MYSQL_ROOT_PASSWORD__
+      MYSQL_PASSWORD=__MYSQL_PASSWORD__
+      TUNNEL_TOKEN=__TUNNEL_TOKEN__
+
+  - path: /opt/ghost/compose.yml
+    permissions: "0644"
+    content: |
+      services:
+        mysql:
+          image: mysql:8.4
+          restart: unless-stopped
+          environment:
+            MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+            MYSQL_DATABASE: ghost
+            MYSQL_USER: ghost
+            MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+          volumes:
+            - mysql-data:/var/lib/mysql
+          healthcheck:
+            test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
+            interval: 10s
+            timeout: 5s
+            retries: 10
+
+        ghost:
+          image: ghost:5
+          restart: unless-stopped
+          depends_on:
+            mysql:
+              condition: service_healthy
+          # 127.0.0.1 binding — cloudflared (host network) reaches it over loopback,
+          # while the internet can't (even if Hetzner firewall were misconfigured).
+          ports:
+            - "127.0.0.1:2368:2368"
+          environment:
+            url: ${BLOG_URL}
+            database__client: mysql
+            database__connection__host: mysql
+            database__connection__user: ghost
+            database__connection__password: ${MYSQL_PASSWORD}
+            database__connection__database: ghost
+            NODE_ENV: production
+          volumes:
+            - ghost-content:/var/lib/ghost/content
+
+        cloudflared:
+          image: cloudflare/cloudflared:latest
+          restart: unless-stopped
+          # Host networking so the tunnel can reach sshd at localhost:22 AND
+          # ghost at 127.0.0.1:2368 via a single loopback view.
+          network_mode: host
+          command: tunnel --no-autoupdate run --token ${TUNNEL_TOKEN}
+
+      volumes:
+        mysql-data:
+        ghost-content:
+
+runcmd:
+  # Belt-and-suspenders firewall. Hetzner cloud firewall already denies inbound;
+  # this protects us if someone later edits the cloud firewall by mistake.
+  - ufw default deny incoming
+  - ufw default allow outgoing
+  - ufw --force enable
+
+  - curl -fsSL https://get.docker.com | sh
+  - systemctl enable --now docker
+
+  - cd /opt/ghost && docker compose --env-file .env up -d
